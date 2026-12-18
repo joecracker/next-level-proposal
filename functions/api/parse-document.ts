@@ -1,9 +1,11 @@
 import { GoogleGenAI, Type } from "@google/genai";
+import { runAi } from "../../server/ai";
 
 // Cloudflare Pages Function — serves POST /api/parse-document
 // Parse pasted document text or imported template content into structured proposal sections.
 
 interface Env {
+  ANTHROPIC_API_KEY?: string; // when set, the helper asks Claude instead of Gemini
   GEMINI_API_KEY?: string;
   // Older deployments set the same key under this name; accept either.
   AI_API_KEY?: string;
@@ -102,7 +104,7 @@ Return JSON in this format:
   "legalTerms": "..."
 }`;
 
-    const response = await generateWithFallback(ai, {
+    const response = await runAi(env, (p) => generateWithFallback(ai, p), {
       contents: prompt,
       config: {
         responseMimeType: "application/json",
