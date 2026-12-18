@@ -153,7 +153,7 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
     setDriveMsg(null);
     try {
       const file = await downloadEstimateFile(job);
-      setPickedJob({ jobId: job.jobId, name: job.name, folderId: job.folderId });
+      setPickedJob({ jobId: job.jobId, name: job.name, folderId: job.folderId, option: job.option || undefined });
       setDriveOpen(false);
       await handleFile(file);
     } catch (err) {
@@ -171,7 +171,7 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
       const saved = await readSavedProposal(job.proposalFileId);
       onOpenSavedProposal({
         ...saved,
-        driveJob: saved.driveJob ?? { jobId: job.jobId, name: job.name, folderId: job.folderId },
+        driveJob: saved.driveJob ?? { jobId: job.jobId, name: job.name, folderId: job.folderId, option: job.option || undefined },
       });
     } catch (err) {
       setDriveMsg(driveError(err));
@@ -313,21 +313,27 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
                     if (!job.proposalFileId || updateOnly) {
                       return (
                         <button
-                          key={job.fileId}
+                          key={`${job.fileId}-${job.option}`}
                           type="button"
                           disabled={driveBusy}
                           onClick={() => void pickDriveJob(job)}
                           className="w-full text-left rounded-xl border border-slate-700 bg-slate-900 hover:bg-slate-800 px-4 py-3 disabled:opacity-60 cursor-pointer"
                         >
-                          <div className="text-sm font-bold text-slate-100">{job.name}</div>
+                          <div className="text-sm font-bold text-slate-100">
+                            {job.name}
+                            {job.option && <span className="text-amber-300"> &middot; {job.option}</span>}
+                          </div>
                           {when}
                         </button>
                       );
                     }
                     // A proposal was already saved for this job: open it, or start over from the estimate.
                     return (
-                      <div key={job.fileId} className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3">
-                        <div className="text-sm font-bold text-slate-100">{job.name}</div>
+                      <div key={`${job.fileId}-${job.option}`} className="w-full rounded-xl border border-slate-700 bg-slate-900 px-4 py-3">
+                        <div className="text-sm font-bold text-slate-100">
+                          {job.name}
+                          {job.option && <span className="text-amber-300"> &middot; {job.option}</span>}
+                        </div>
                         {when}
                         <div className="flex flex-wrap gap-2 mt-2">
                           <button

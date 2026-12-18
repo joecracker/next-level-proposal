@@ -62,6 +62,8 @@ export interface ProposalDriveJob {
   jobId: string;
   name: string;
   folderId: string | null;
+  /** Set when the job has more than one estimate (e.g. "Tile"): files as "Proposal - Tile.pdf" / ".json". */
+  option?: string;
 }
 
 export interface Proposal {

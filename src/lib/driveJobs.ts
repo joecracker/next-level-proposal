@@ -6,7 +6,7 @@ import {
   listJobEntries,
   downloadFile,
   saveFileInFolder,
-  listFilesByName,
+  listFilesNameContains,
   listFolderFiles,
   type DriveJobEntry,
   type DriveFolderFile,
@@ -41,8 +41,24 @@ const PROPOSAL_JSON = 'Proposal.json';
 const PROPOSAL_TYPE = 'nextlevel-proposal';
 const DRIVE_CFG = { clientId: CLIENT_ID, folderName: JOBS_FOLDER_NAME };
 
-/** A job that has an estimate and/or a saved proposal filed in its folder. */
-export type LoadableJob = DriveJobEntry & { proposalFileId: string | null };
+/**
+ * One estimate option of a job (or the job's saved proposal): its Excel and/or saved proposal. A job with two
+ * estimates ("Estimate.xlsx" and "Estimate - Tile.xlsx") gives two of these, one per option.
+ */
+export type LoadableJob = DriveJobEntry & { proposalFileId: string | null; option: string };
+
+/** "Estimate - Tile.xlsx" -> "Tile", "Estimate.xlsx" -> "". Null when the name is not one of ours. */
+function optionOf(fileName: string, word: 'Estimate' | 'Proposal', ext: string): string | null {
+  if (fileName === `${word}${ext}`) return '';
+  const m = fileName.match(new RegExp(`^${word} - (.+)\\${ext}$`));
+  return m ? m[1].trim() : null;
+}
+
+/** The proposal's file names for a job option: "Proposal.pdf", or "Proposal - Tile.pdf". */
+export function proposalFileNames(option?: string): { pdf: string; json: string } {
+  const o = (option || '').trim();
+  return o ? { pdf: `Proposal - ${o}.pdf`, json: `Proposal - ${o}.json` } : { pdf: PROPOSAL_PDF, json: PROPOSAL_JSON };
+}
 
 /** Every job in Drive, newest first (used to pick the job a proposal belongs to). */
 export async function listAllJobs(): Promise<DriveJobEntry[]> {
@@ -51,18 +67,41 @@ export async function listAllJobs(): Promise<DriveJobEntry[]> {
 
 /** Jobs with an estimate and/or a saved proposal, for the Load Job Information list. */
 export async function listLoadableJobs(): Promise<LoadableJob[]> {
-  const [all, proposalFiles] = await Promise.all([listAllJobs(), listFilesByName(CLIENT_ID, PROPOSAL_JSON)]);
-  // The newest Proposal.json in each folder, in case a folder ever holds two.
-  const inFolder = new Map<string, { id: string; modifiedTime: string }>();
-  proposalFiles.forEach((f) =>
-    f.parents.forEach((p) => {
-      const had = inFolder.get(p);
-      if (!had || f.modifiedTime > had.modifiedTime) inFolder.set(p, f);
-    }),
-  );
-  return all
-    .map((j) => ({ ...j, proposalFileId: j.folderId ? inFolder.get(j.folderId)?.id || null : null }))
-    .filter((j) => j.estimateFileId || j.proposalFileId);
+  const [all, estimateFiles, proposalFiles] = await Promise.all([
+    listAllJobs(),
+    listFilesNameContains(CLIENT_ID, 'Estimate'),
+    listFilesNameContains(CLIENT_ID, 'Proposal'),
+  ]);
+  // folder -> option -> newest file, for the estimates and the saved proposals.
+  const group = (files: typeof estimateFiles, word: 'Estimate' | 'Proposal', ext: string) => {
+    const out = new Map<string, Map<string, { id: string; modifiedTime: string }>>();
+    for (const f of files) {
+      const option = optionOf(f.name, word, ext);
+      if (option === null) continue;
+      for (const p of f.parents) {
+        const byOption = out.get(p) ?? new Map();
+        const had = byOption.get(option.toLowerCase());
+        if (!had || f.modifiedTime > had.modifiedTime) byOption.set(option.toLowerCase(), { ...f, option });
+        out.set(p, byOption);
+      }
+    }
+    return out;
+  };
+  const estimates = group(estimateFiles, 'Estimate', '.xlsx');
+  const proposals = group(proposalFiles, 'Proposal', '.json');
+  const rows: LoadableJob[] = [];
+  for (const j of all) {
+    if (!j.folderId) continue;
+    const est = estimates.get(j.folderId) ?? new Map();
+    const pro = proposals.get(j.folderId) ?? new Map();
+    const keys = [...new Set([...est.keys(), ...pro.keys()])].sort((a, b) => (a === '' ? -1 : b === '' ? 1 : a.localeCompare(b)));
+    for (const key of keys) {
+      const e = est.get(key) as { id: string; option: string } | undefined;
+      const p = pro.get(key) as { id: string; option: string } | undefined;
+      rows.push({ ...j, option: e?.option ?? p?.option ?? '', estimateFileId: e?.id ?? null, proposalFileId: p?.id ?? null });
+    }
+  }
+  return rows;
 }
 
 /**
@@ -77,8 +116,9 @@ export async function fileProposal(job: ProposalDriveJob, proposal: Proposal, pd
       null,
       1,
     );
-    await saveFileInFolder(CLIENT_ID, j.folderId as string, PROPOSAL_JSON, 'application/json', envelope);
-    await saveFileInFolder(CLIENT_ID, j.folderId as string, PROPOSAL_PDF, 'application/pdf', pdf);
+    const names = proposalFileNames(j.option);
+    await saveFileInFolder(CLIENT_ID, j.folderId as string, names.json, 'application/json', envelope);
+    await saveFileInFolder(CLIENT_ID, j.folderId as string, names.pdf, 'application/pdf', pdf);
   };
   if (job.folderId) {
     try {
@@ -92,7 +132,7 @@ export async function fileProposal(job: ProposalDriveJob, proposal: Proposal, pd
   if (!found || !found.folderId) {
     throw new Error('That job folder was not found in Google Drive. Pick the job again.');
   }
-  const resolved: ProposalDriveJob = { jobId: job.jobId, name: found.name, folderId: found.folderId };
+  const resolved: ProposalDriveJob = { jobId: job.jobId, name: found.name, folderId: found.folderId, option: job.option };
   await put(resolved);
   return resolved;
 }

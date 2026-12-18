@@ -29,7 +29,7 @@ import { isBlankProposal } from './lib/blankProposal';
 import { proposalDisplayName } from './lib/proposalName';
 import { triggerSafePrint } from './printUtils';
 import { buildProposalPdf } from './lib/proposalPdf';
-import { driveConfigured, isDriveConnected, connectGoogleDrive, fileProposal } from './lib/driveJobs';
+import { driveConfigured, isDriveConnected, connectGoogleDrive, fileProposal, proposalFileNames } from './lib/driveJobs';
 import { driveError } from './lib/driveError';
 import { splitPaymentSchedule } from './lib/money';
 
@@ -369,7 +369,7 @@ export default function App() {
       const toFile: Proposal = andPrint ? { ...live, status: 'completed' } : live;
       const resolved = await fileProposal(job, toFile, pdf);
       rememberJob(resolved);
-      showDriveToast(`Saved in Google Drive, in the "${resolved.name}" folder: Proposal.pdf and the editable copy.`);
+      showDriveToast(`Saved in Google Drive, in the "${resolved.name}" folder: ${proposalFileNames(resolved.option).pdf} and the editable copy.`);
     } catch (err) {
       showDriveToast(`Could not save to Google Drive. ${driveError(err)}${andPrint ? ' Printing anyway.' : ''}`, true, 12000);
     }

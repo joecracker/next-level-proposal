@@ -507,6 +507,21 @@ export async function listFilesByName(
   return rows.map((r) => ({ id: r.id, parents: r.parents || [], modifiedTime: r.modifiedTime }));
 }
 
+/** Every file whose name contains this text, with its name and the folders it sits in. */
+export async function listFilesNameContains(
+  clientId: string,
+  text: string,
+): Promise<Array<{ id: string; name: string; parents: string[]; modifiedTime: string }>> {
+  const accessToken = await ensureToken(clientId);
+  const q = encodeURIComponent(`name contains '${escQ(text)}' and trashed = false`);
+  const rows = await listAllFiles<{ id: string; name: string; parents?: string[]; modifiedTime: string }>(
+    accessToken,
+    `https://www.googleapis.com/drive/v3/files?pageSize=100&q=${q}&fields=nextPageToken,files(id,name,parents,modifiedTime)`,
+    'file list',
+  );
+  return rows.map((r) => ({ id: r.id, name: r.name, parents: r.parents || [], modifiedTime: r.modifiedTime }));
+}
+
 export interface DriveFolderFile { id: string; name: string; mimeType: string; modifiedTime: string; webViewLink?: string; isFolder: boolean }
 /** Everything directly inside a folder (files and sub-folders), newest first. */
 export async function listFolderFiles(clientId: string, folderId: string): Promise<DriveFolderFile[]> {
