@@ -98,7 +98,7 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 onClick={onUpdateFromExcel}
                 className="flex items-center space-x-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-medium transition-all text-slate-300 hover:text-white hover:bg-slate-700/50"
-                title="Bring the new price and payments in from the updated Excel estimate"
+                title="Replace everything that came from the Excel estimate (price, payments, customer info, starred materials) with the updated sheet"
               >
                 <FileSpreadsheet className="w-4 h-4" />
                 <span>Update from Excel</span>

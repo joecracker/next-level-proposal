@@ -423,10 +423,17 @@ export async function listJobEntries(cfg: DriveFolderConfig): Promise<DriveJobEn
       'file list',
     );
   const [jobFiles, estimateFiles] = await Promise.all([byName('job.json'), byName('Estimate.xlsx')]);
+  // If a folder ever holds two files with the same name, the newest one wins.
   const jobIn = new Map<string, { id: string; modifiedTime: string }>();
-  jobFiles.forEach(f => (f.parents || []).forEach(p => jobIn.set(p, f)));
-  const estIn = new Map<string, string>();
-  estimateFiles.forEach(f => (f.parents || []).forEach(p => estIn.set(p, f.id)));
+  jobFiles.forEach(f => (f.parents || []).forEach(p => {
+    const had = jobIn.get(p);
+    if (!had || f.modifiedTime > had.modifiedTime) jobIn.set(p, f);
+  }));
+  const estIn = new Map<string, { id: string; modifiedTime: string }>();
+  estimateFiles.forEach(f => (f.parents || []).forEach(p => {
+    const had = estIn.get(p);
+    if (!had || f.modifiedTime > had.modifiedTime) estIn.set(p, f);
+  }));
 
   const out: DriveJobEntry[] = [];
   const seen = new Set<string>();
@@ -435,7 +442,7 @@ export async function listJobEntries(cfg: DriveFolderConfig): Promise<DriveJobEn
     const jf = jobId ? jobIn.get(fo.id) : undefined;
     if (!jobId || !jf || seen.has(jobId)) continue;
     seen.add(jobId);
-    out.push({ jobId, name: fo.name, modified: jf.modifiedTime, fileId: jf.id, folderId: fo.id, estimateFileId: estIn.get(fo.id) || null });
+    out.push({ jobId, name: fo.name, modified: jf.modifiedTime, fileId: jf.id, folderId: fo.id, estimateFileId: estIn.get(fo.id)?.id || null });
   }
   return out.sort((a, b) => (a.modified < b.modified ? 1 : -1));
 }

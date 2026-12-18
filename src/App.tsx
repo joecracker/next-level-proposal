@@ -139,7 +139,7 @@ export default function App() {
   const [powerMode, setPowerMode] = useState<boolean>(false);
   const [isSaved, setIsSaved] = useState<boolean>(true);
   // The Excel screen can be opened two ways: from the opening page (load a job) or from inside an
-  // open proposal (update just its price and payments). Remember which, and where to go back to.
+  // open proposal (the updated sheet replaces what the old one put in). Remember which, and where to go back to.
   const [estimateUpdateOnly, setEstimateUpdateOnly] = useState<boolean>(false);
   const [estimateReturnView, setEstimateReturnView] = useState<ViewMode>('wizard');
   // Save to Drive / Print: the PDF and the editable copy are filed in the job's Drive folder.
@@ -785,9 +785,10 @@ export default function App() {
                   email: result.customerEmail ?? base.clientInfo.email,
                   projectSite: result.jobDescription ?? base.clientInfo.projectSite,
                 },
-                // Starred materials (names only) replace the Material description list.
+                // Starred materials (names only) replace the Material description list. On an update the
+                // sheet always wins, so a sheet with nothing starred empties the list.
                 categories:
-                  result.materials.length > 0
+                  result.materials.length > 0 || mode === 'update'
                     ? base.categories.map((c) =>
                         c.name === 'Material description'
                           ? {

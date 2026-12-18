@@ -52,10 +52,16 @@ export async function listAllJobs(): Promise<DriveJobEntry[]> {
 /** Jobs with an estimate and/or a saved proposal, for the Load Job Information list. */
 export async function listLoadableJobs(): Promise<LoadableJob[]> {
   const [all, proposalFiles] = await Promise.all([listAllJobs(), listFilesByName(CLIENT_ID, PROPOSAL_JSON)]);
-  const inFolder = new Map<string, string>();
-  proposalFiles.forEach((f) => f.parents.forEach((p) => inFolder.set(p, f.id)));
+  // The newest Proposal.json in each folder, in case a folder ever holds two.
+  const inFolder = new Map<string, { id: string; modifiedTime: string }>();
+  proposalFiles.forEach((f) =>
+    f.parents.forEach((p) => {
+      const had = inFolder.get(p);
+      if (!had || f.modifiedTime > had.modifiedTime) inFolder.set(p, f);
+    }),
+  );
   return all
-    .map((j) => ({ ...j, proposalFileId: j.folderId ? inFolder.get(j.folderId) || null : null }))
+    .map((j) => ({ ...j, proposalFileId: j.folderId ? inFolder.get(j.folderId)?.id || null : null }))
     .filter((j) => j.estimateFileId || j.proposalFileId);
 }
 

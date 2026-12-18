@@ -50,7 +50,7 @@ interface EstimateImportModalProps {
   materialsSectionCount: number | null;
   onApply: (result: EstimateImportResult, mode: 'new' | 'update') => void;
   onClose: () => void;
-  /** Opened from inside a proposal: only the price and payments are updated, never a new proposal. */
+  /** Opened from inside a proposal: everything from the sheet replaces what the old sheet put in; never a new proposal. */
   updateOnly?: boolean;
   /** The payment amounts on the proposal right now, for the before/after view. */
   currentPayments?: { dueAtSigning: string; dueAtStart: string; dueUponCompletion: string };
@@ -77,8 +77,6 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
   // New proposal is always the starting choice, so an import can never silently overwrite a job.
   const [mode, setMode] = useState<'new' | 'update'>(updateOnly ? 'update' : 'new');
   const updating = (updateOnly || mode === 'update') && existingName !== null;
-  // Update-only: the proposal's materials list is kept as written unless this box is ticked.
-  const [replaceMaterials, setReplaceMaterials] = useState(false);
 
   // The sheet hands back dollars and cents (1826.769232). Everything on this screen works in
   // whole cents, so the moment the file is read we switch to cents and stay there.
@@ -195,13 +193,14 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
       dueAtSigning: payments.dueAtSigning,
       dueAtStart: payments.dueAtStart,
       dueUponCompletion: payments.dueUponCompletion,
-      // Update-only touches the total and payments (and the materials list only if ticked).
-      customerName: updateOnly ? null : found.customerName,
-      customerAddress: updateOnly ? null : found.customerAddress,
-      customerPhone: updateOnly ? null : found.customerPhone,
-      customerEmail: updateOnly ? null : found.customerEmail,
-      jobDescription: updateOnly ? null : found.jobDescription,
-      materials: updateOnly && !replaceMaterials ? [] : starred.map((item) => item.name),
+      // Everything the sheet holds replaces what the proposal had (Tim, 2026-12-17): the total,
+      // the payments, the customer info, the description of job and the starred materials.
+      customerName: found.customerName,
+      customerAddress: found.customerAddress,
+      customerPhone: found.customerPhone,
+      customerEmail: found.customerEmail,
+      jobDescription: found.jobDescription,
+      materials: starred.map((item) => item.name),
       driveJob: pickedJob,
     }, updating ? 'update' : 'new');
   };
@@ -237,12 +236,12 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
         </span>
         <h2 className="text-xl sm:text-2xl font-bold text-white mt-1">
           {updateOnly
-            ? 'Refresh the Price and Payments From the Estimate Sheet'
+            ? 'Replace Everything From the Updated Estimate Sheet'
             : 'Pull Your Job Info and Numbers Straight Off the Estimate Sheet'}
         </h2>
         <p className="text-xs sm:text-sm text-slate-400 mt-1">
           {updateOnly
-            ? 'Pick the updated estimate. Only the total and the payment amounts on this proposal change. Your customer info and everything you wrote stay as they are, and nothing in your spreadsheet gets changed.'
+            ? 'Pick the updated estimate. It replaces everything that came from the old sheet: the total, the payments, the customer info, the description of job and the starred materials. The sections you wrote stay as they are, and nothing in your spreadsheet gets changed.'
             : 'Drop in the saved estimate file. The app reads the customer info, the materials you starred (*), the total, and the payment schedule. Numbers come across exactly as they are in the sheet, and nothing in your spreadsheet gets changed.'}
         </p>
       </div>
@@ -493,30 +492,21 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
               ) : (
                 <p className="text-xs text-slate-500 italic">None found.</p>
               )}
-              {updateOnly && starred.length > 0 && materialsSectionCount !== null && (
-                <label className="flex items-start gap-2 text-xs text-slate-200 cursor-pointer pt-1">
-                  <input
-                    type="checkbox"
-                    checked={replaceMaterials}
-                    onChange={(e) => setReplaceMaterials(e.target.checked)}
-                    className="mt-0.5 accent-amber-500"
-                  />
-                  <span>
-                    Also replace the {materialsSectionCount} line{materialsSectionCount === 1 ? '' : 's'} now in this
-                    proposal's Material description section with these starred materials. Leave this unticked to keep
-                    your wording as it is.
-                  </span>
-                </label>
-              )}
-              {updating && !updateOnly && starred.length > 0 && materialsSectionCount === null && (
+              {updating && starred.length > 0 && materialsSectionCount === null && (
                 <p className="text-[11px] text-amber-300">
                   This proposal has no "Material description" section, so these won't be added.
                 </p>
               )}
-              {updating && !updateOnly && starred.length > 0 && materialsSectionCount !== null && materialsSectionCount > 0 && (
+              {updating && starred.length > 0 && materialsSectionCount !== null && materialsSectionCount > 0 && (
                 <p className="text-[11px] text-slate-400">
                   This will replace the {materialsSectionCount} line{materialsSectionCount === 1 ? '' : 's'}{' '}
                   now in the Material description section.
+                </p>
+              )}
+              {updating && starred.length === 0 && materialsSectionCount !== null && materialsSectionCount > 0 && (
+                <p className="text-[11px] text-amber-300">
+                  Nothing is starred on the sheet, so the {materialsSectionCount} line
+                  {materialsSectionCount === 1 ? '' : 's'} now in the Material description section will be cleared.
                 </p>
               )}
             </div>
@@ -563,6 +553,10 @@ export const EstimateImportModal: React.FC<EstimateImportModalProps> = ({
           {changeRows.length > 0 && (
             <div className="bg-slate-950 border border-slate-700 rounded-xl p-4 space-y-2">
               <div className="text-xs font-semibold text-amber-300">What will change on this proposal</div>
+              <p className="text-[11px] text-slate-400">
+                The whole sheet replaces what came from the old one: the customer info, the description of job and the
+                starred materials above are put in too. Your written sections are not touched.
+              </p>
               <div className="space-y-1.5">
                 {changeRows.map(([label, was, now]) => {
                   const unchanged = was !== '' && sameMoney(was, now);
